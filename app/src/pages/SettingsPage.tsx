@@ -25,6 +25,15 @@ export default function SettingsPage() {
     }
   }
 
+  async function selectFolder() {
+    try {
+      const selected = await api.selectHaipFolder();
+      if (selected) setHaipPath(selected);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Ordnerauswahl fehlgeschlagen.", "error");
+    }
+  }
+
   return (
     <>
       <PageHeader title="HAIP-Integration" description="Lokalen Installationspfad festlegen und Seed-Dateien sicher integrieren." />
@@ -32,7 +41,7 @@ export default function SettingsPage() {
         <form className="panel form-panel" onSubmit={(event) => void save(event)}>
           <div className="form-section-title"><div className="section-icon"><FolderCog size={19} /></div><div><h2>Installation</h2><p>Die Anwendung verwendet ausschließlich den konfigurierten HAIP Seed-Pfad.</p></div></div>
           <Field label="HAIP Installation Path" error={!haipPath.trim() ? "Ohne Pfad wird die Seed nur lokal erzeugt." : undefined}>
-            <div className="path-input"><FolderOpen size={17} /><Input value={haipPath} onChange={(event) => setHaipPath(event.target.value)} placeholder="C:\test\testhaip" autoComplete="off" /></div>
+            <div className="path-input"><FolderOpen size={17} /><Input value={haipPath} onChange={(event) => setHaipPath(event.target.value)} placeholder="C:\test\testhaip" autoComplete="off" /><Button type="button" variant="secondary" onClick={() => void selectFolder()}>Ordner wählen</Button></div>
           </Field>
           <div className="target-path"><span>Zielpfad (automatisch)</span><code>{haipPath.trim() ? `${haipPath.replace(/[\\/]+$/, "")}\\packages\\database\\src\\seed.ts` : "Nicht konfiguriert"}</code></div>
           <div className="form-footer"><span className="muted-text">Es werden keine Datenbanken oder HAIP-Quelldateien außer seed.ts verändert.</span><Button disabled={busy} type="submit"><Save size={16} />{busy ? "Speichere…" : "Pfad speichern"}</Button></div>

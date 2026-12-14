@@ -5,9 +5,9 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: {
-      "/api": "http://127.0.0.1:3001",
-    },
+    host: "127.0.0.1",
+    port: 5173,
+    strictPort: true,
   },
   build: {
     outDir: "app/dist",
