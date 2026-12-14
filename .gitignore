@@ -1,0 +1,16 @@
+node_modules/
+dist/
+app/dist/
+*.log
+.DS_Store
+data/settings.json
+data/*.json
+!data/.gitkeep
+backups/*
+!backups/.gitkeep
+generated/*
+!generated/.gitkeep
+exports/*
+!exports/.gitkeep
+logs/*
+!logs/.gitkeep
