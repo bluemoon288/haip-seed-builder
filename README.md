@@ -1,68 +1,65 @@
 # HAIP Seed Builder
 
-Lokale Desktop-Webanwendung zum Verwalten von Hotel-Stammdaten als JSON und zum Erzeugen einer TypeScript-Seed-Datei. Der Builder arbeitet dateibasiert und greift weder auf eine Datenbank zu noch verändert er HAIP-Dateien außer der ausdrücklich konfigurierten `packages/database/src/seed.ts`.
+HAIP Seed Builder ist eine lokale Desktop-Anwendung (Tauri 2, React, TypeScript, Vite und Rust) zur Verwaltung von Hoteldaten und zum Erzeugen einer `seed.ts`. Die produktive Anwendung verwendet native Tauri-Kommandos für Dateioperationen. Sie startet keinen HTTP-API-Server und greift weder auf eine Datenbank noch auf HAIP-Dateien außerhalb von `packages/database/src/seed.ts` zu.
 
 ## Voraussetzungen
 
-- Node.js 20.19+ oder 22.12+
-- npm
-- Für die HAIP-Integration: lokaler Zugriff auf die HAIP-Installation und Schreibrechte im Seed-Verzeichnis
+- Node.js 20.19+ oder 22.12+ und npm
+- Rust stable inklusive Cargo
+- Plattformabhängige Tauri-Build-Abhängigkeiten; die aktuelle Liste steht in der [Tauri-Voraussetzungsdokumentation](https://v2.tauri.app/start/prerequisites/)
+
+Tauri-Laufzeit und Datenhaltung benötigen keine Cloud-Dienste, Konten, API-Schlüssel, Telemetrie oder Internetverbindung. `npm install` und der erste Cargo-Build benötigen die in den Paketdateien aufgeführten Build-Abhängigkeiten, sofern sie nicht bereits lokal gecacht sind. Im Entwicklungsmodus stellt Vite die UI ausschließlich auf `127.0.0.1:5173` bereit; die App-Daten laufen über Tauri IPC und nicht über HTTP.
 
 ## Installation und Entwicklung
 
 ```bash
 npm install
-npm run dev
+npm run tauri dev
 ```
 
-Öffnen Sie die angezeigte Vite-Adresse (standardmäßig `http://127.0.0.1:5173`). Der Webserver und die API binden ausschließlich an `127.0.0.1`; die Hotelkonfigurationen bleiben auf dem Rechner. Der Express-API-Server läuft auf Port `3001`.
+`npm run dev` ist ein gleichwertiger Kurzaufruf. Beim ersten Start erscheint der Dialog **HAIP Projektordner auswählen**. Wählen Sie den Rootordner einer HAIP-Installation, zum Beispiel `C:\test\testhaip`, `/opt/haip` oder `/Users/admin/haip`. Der Ordner muss `packages/database/src` enthalten. Der Pfad wird lokal in den Anwendungseinstellungen gespeichert.
 
-## Produktions-Build
-
-```bash
-npm run build
-npm start
-```
-
-Rufen Sie anschließend `http://127.0.0.1:3001` auf. Die gebaute Oberfläche wird vom lokalen Express-Server ausgeliefert.
-
-Weitere Befehle:
+## Builds
 
 ```bash
-npm run check       # TypeScript-Prüfung von Server und Oberfläche
-npm run build:server
+npm run check
 npm test
+npm run build       # WebView-Frontend
+npm run tauri:build # Desktop-Pakete für das aktuelle Betriebssystem
 ```
 
-## Windows-Nutzung
+Windows 10+, macOS (Intel und Apple Silicon) sowie Linux werden durch Tauri 2 unterstützt. Der Build-Befehl erstellt auf Linux `.deb`- und `.rpm`-Pakete, auf Windows MSI- und NSIS-Installer und auf macOS `.app`-/`.dmg`-Pakete. Für native Pakete müssen die jeweilige Betriebssystem-Toolchain und Tauri-Systembibliotheken installiert sein. Builds für andere Betriebssysteme werden auf einem passenden Runner erzeugt; für macOS gelten Apples Signierungs- und Notarisierungsanforderungen, wenn die App verteilt werden soll.
 
-Starten Sie PowerShell oder die Eingabeaufforderung im Projektordner und führen Sie `npm install` sowie `npm run dev` aus. Konfigurieren Sie in **HAIP Integration** den absoluten Installationspfad, zum Beispiel `C:\test\testhaip`. Der Seed-Zielpfad wird automatisch als `packages\database\src\seed.ts` ergänzt. Der Zielordner muss bereits vorhanden sein. Verwenden Sie in Pfaden keine Anführungszeichen.
+## Daten und Ordner
 
-## HAIP-Integration und Seed-Erzeugung
+Alle veränderlichen Daten liegen im plattformspezifischen lokalen Tauri-App-Datenordner. Die Anwendung legt dort die folgenden Verzeichnisse an:
 
-1. Öffnen Sie **HAIP Integration** und hinterlegen Sie den Pfad zur HAIP-Installation.
-2. Erfassen Sie ein Hotel und seine Stammdaten bzw. importieren Sie eine vorhandene `hotel.json` oder `seed.ts`.
-3. Wählen Sie **Seed generieren**. Pflichtfelder und Referenzen zwischen Kategorien, Zimmern, Gästen, Reservierungen und Rate Plans werden geprüft.
-4. Die erzeugte Datei wird in `generated/seed.ts` sowie als versionierter Export in `exports/` gespeichert.
-5. Ist ein HAIP-Pfad konfiguriert, sichert die Anwendung die aktuelle Seed-Datei zuerst in `backups/` und kopiert anschließend die neue Datei zum konfigurierten Ziel.
+| Ordner | Inhalt |
+| --- | --- |
+| `data/` | `hotel-<hotel>.json` Dateien |
+| `backups/` | Vor dem Überschreiben erstellte Seed-Sicherungen |
+| `exports/` | Versionierte Seed-Exporte |
+| `generated/` | Zuletzt erfolgreich erzeugte `seed.ts` |
+| `logs/` | `app.log` mit protokollierten Dateiaktionen und Fehlern |
+| `settings/` | HAIP-Projektpfad und letzter Generierungszeitpunkt |
+| `templates/` | Lokal anpassbares `seed.template.ts` |
 
-Die Anwendung führt keinen HAIP-Code aus und kann eine beliebige HAIP-spezifische Seed-Implementierung nicht erraten. Prüfen Sie beim ersten Einsatz die Seed-Struktur Ihrer HAIP-Version und passen Sie **Seed-Template** (`templates/seed.template.ts`) einschließlich benötigter Imports und Aufruflogik entsprechend an. Alle zwölf Datenplatzhalter müssen erhalten bleiben. Das Standard-Template exportiert die Hotelkonfiguration als TypeScript-Objekt.
+Es werden keine Hotel- oder Einstellungsdaten in eine Datenbank geschrieben. JSON-Dateien können in der Anwendung importiert und exportiert werden. Backups lassen sich durchsuchen/anzeigen, exportieren, wiederherstellen und löschen.
 
-## Daten, Backups und Rollback
+## Hotelmodell und Import
 
-- Hotelkonfigurationen: `data/hotel-<hotel>.json`
-- Anwendungseinstellungen: `data/settings.json`
-- Vor dem Überschreiben einer vorhandenen HAIP-Seed und vor jeder Wiederherstellung wird eine unveränderte Kopie in `backups/` angelegt.
-- **Backups** zeigt Dateiname, Zeitpunkt und Größe. Dateien können angesehen, heruntergeladen, wiederhergestellt oder gelöscht werden.
-- Bei der Wiederherstellung wird die aktuell installierte Seed nochmals als Backup aufgehoben. Wählen Sie bei Bedarf dieses neu angelegte Backup für ein Rollback.
-- Erzeugte Seeds liegen unter `generated/`; versionierte Seed- und JSON-Exporte liegen unter `exports/`. Aktionen werden in `logs/activity.log` protokolliert.
+Das Hotelmodell umfasst `property`, `roomTypes`, `rooms`, `roles`, `users`, `guests`, `reservations`, `ratePlans`, `services`, `housekeeping`, `channels`, `taxProfiles` und `bookingEngine`. Verknüpfungen werden über IDs referenziert; neue Datensätze erhalten UUIDs. Rate Plans sind einem Zimmertyp zugeordnet, und Reservierungsreferenzen werden vor der Generierung geprüft.
 
-## Import und Datenmodell
+Der JSON-Import verarbeitet Hotelobjekte. Der Seed-Import liest statische Objekt- und Array-Literale; importierter JavaScript-/TypeScript-Code wird niemals ausgeführt. Nicht-statische Konstrukte, Funktionsaufrufe und Datenbankabfragen werden nicht interpretiert und müssen gegebenenfalls manuell in `hotel.json` ergänzt werden.
 
-Die Anwendung akzeptiert Hotel-JSON und TypeScript-Seed-Dateien. Der Seed-Importer liest ausschließlich statische Literale aus der Datei; dynamischer Code wird aus Sicherheitsgründen nicht ausgeführt. Erkannt werden die statischen Bereiche Property, Zimmerkategorien, Zimmer, Benutzer, Gäste, Reservierungen, Rate Plans, Services, Housekeeping, Tax Profiles, Kanäle und Booking Engine. Nicht eindeutig abbildbare oder dynamische HAIP-Daten können manuelle Nachbearbeitung erfordern.
+## Seed-Erzeugung und HAIP-Integration
 
-Das Hotel-JSON umfasst `property`, `roomTypes`, `rooms`, `users`, `guests`, `reservations`, `ratePlans`, `services`, `housekeeping`, `taxProfiles`, `channels` und `bookingEngine`. IDs werden bei Bedarf als UUIDs erzeugt und bei der Seed-Erzeugung in der Hoteldatei gespeichert, damit Beziehungen bei weiteren Generierungen stabil bleiben.
+Vor der Generierung werden Pflichtangaben, HAIP-Statuswerte, Datumsangaben und Referenzen von Zimmern, Rate Plans, Reservierungen und Housekeeping geprüft. Eine Generierung mit Validierungsfehlern wird abgebrochen. Bei erfolgreicher Generierung werden `generated/seed.ts` und ein zeitgestempelter Export geschrieben. Ist eine HAIP-Installation ausgewählt, wird die bisherige Zieldatei zuerst in `backups/` gesichert und ausschließlich anschließend `packages/database/src/seed.ts` atomar ersetzt. Vor einem Restore der Sicherung wird die aktuelle Zieldatei ebenfalls gesichert.
 
-## Dateisicherheit
+Die generierte Datei nutzt die Drizzle-Imports und Tabellenstruktur der bereitgestellten HAIP-Seed-Referenz und erzeugt IDs sowie Fremdschlüsselbeziehungen lokal. Seed-Importe führen keinen JavaScript-/TypeScript-Code aus. Dynamische Konstrukte wie Funktionen, Datenbankabfragen oder berechnete IDs werden nicht evaluiert; nicht lesbare Werte müssen im Hotelmodell ergänzt werden.
 
-Die API akzeptiert nur lokale Verbindungen, und der Seed-Zielpfad ist fest auf `packages/database/src/seed.ts` unterhalb der konfigurierten Installation begrenzt. Es werden keine Datenbankverbindungen oder Migrationen verwendet. Sichern Sie Ihr HAIP-Projekt zusätzlich mit dessen regulärer Versionsverwaltung.
+Der Builder selbst stellt keine Datenbankverbindung her. Die erzeugte `seed.ts` enthält die HAIP-seitige Datenbankverbindung, weil sie für die Ausführung innerhalb des HAIP-Projekts bestimmt ist. Sie wird erst aktiv, wenn ein Benutzer sie außerhalb des Builders im HAIP-Projekt ausführt. HAIP-Tabellen, für die das Hotelmodell keine Eingabedaten vorsieht (etwa Medien, Folios/Zahlungen, Agentenprotokolle und Booking-Engine-Zugangsdaten), werden nicht erzeugt.
+
+## Datenschutz und Dateisicherheit
+
+Im Produktionsbetrieb kommuniziert die Oberfläche ausschließlich über den lokalen Tauri-IPC-Kanal mit dem Rust-Backend. Es gibt keine HTTP-/HTTPS-API, WebSockets, Datenbankverbindung, Telemetrie oder Upload-Funktion. Die HAIP-Zieldatei wird auf den festgelegten relativen Pfad begrenzt; der Pfad wird gegen die gewählte Installation geprüft. Sichern Sie Ihr HAIP-Projekt zusätzlich mit dessen regulärer Versionsverwaltung.

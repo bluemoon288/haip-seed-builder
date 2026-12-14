@@ -10,6 +10,7 @@ export const propertySchema = z.object({
   code: text.min(1, "Hotelcode ist erforderlich."),
   description: optionalText,
   address: optionalText,
+  address2: optionalText,
   city: optionalText,
   state: optionalText,
   country: optionalText,
@@ -17,6 +18,7 @@ export const propertySchema = z.object({
   phone: optionalText,
   email: z.union([z.email(), z.literal("")]).default(""),
   website: optionalText,
+  language: text.default("de-DE"),
   currency: text.default("EUR"),
   timezone: text.default("Europe/Berlin"),
   stars: z.coerce.number().int().min(0).max(5).default(0),
@@ -38,6 +40,7 @@ export const roomTypeSchema = z.object({
   size: z.coerce.number().min(0).default(0),
   accessible: z.boolean().default(false),
   amenities: z.array(text).default([]),
+  sortOrder: z.coerce.number().int().default(0),
 });
 
 export const roomSchema = z.object({
@@ -46,7 +49,10 @@ export const roomSchema = z.object({
   floor: optionalText,
   building: optionalText,
   roomTypeId: id,
-  status: text.default("available"),
+  status: z.enum([
+    "vacant_clean", "vacant_dirty", "clean", "inspected", "guest_ready",
+    "occupied", "out_of_order", "out_of_service",
+  ]).default("vacant_clean"),
   accessible: z.boolean().default(false),
   maintenanceNote: optionalText,
 });
@@ -55,7 +61,14 @@ export const userSchema = z.object({
   id,
   name: text.min(1, "Name ist erforderlich."),
   email: z.email("Bitte geben Sie eine gültige E-Mail-Adresse ein."),
-  role: z.enum(["admin", "front_desk", "housekeeping", "housekeeping_manager", "night_auditor"]),
+  status: z.enum(["active", "inactive"]).default("active"),
+  role: text.min(1, "Rolle ist erforderlich."),
+});
+
+export const roleSchema = z.object({
+  id,
+  name: text.min(1, "Rollenname ist erforderlich."),
+  description: optionalText,
 });
 
 export const guestSchema = z.object({
@@ -65,6 +78,8 @@ export const guestSchema = z.object({
   email: z.union([z.email(), z.literal("")]).default(""),
   phone: optionalText,
   vip: z.boolean().default(false),
+  vipLevel: z.enum(["none", "silver", "gold", "platinum", "diamond"]).default("none"),
+  dnr: z.boolean().default(false),
   company: optionalText,
   loyaltyNumber: optionalText,
 });
@@ -77,7 +92,10 @@ export const reservationSchema = z.object({
   ratePlanId: id,
   arrival: text.min(1, "Anreise ist erforderlich."),
   departure: text.min(1, "Abreise ist erforderlich."),
-  status: text.default("confirmed"),
+  status: z.enum([
+    "pending", "confirmed", "assigned", "checked_in", "stayover", "due_out",
+    "checked_out", "no_show", "cancelled",
+  ]).default("confirmed"),
   source: optionalText,
   amount: z.coerce.number().min(0).default(0),
 });
@@ -86,6 +104,8 @@ export const ratePlanSchema = z.object({
   id,
   name: text.min(1, "Name ist erforderlich."),
   code: text.min(1, "Code ist erforderlich."),
+  roomTypeId: id,
+  type: text.default("standard"),
   baseRate: z.coerce.number().min(0).default(0),
   currency: text.default("EUR"),
   mealPlan: optionalText,
@@ -103,9 +123,9 @@ export const serviceSchema = z.object({
 
 export const housekeepingSchema = z.object({
   id,
-  taskType: text.min(1, "Aufgabentyp ist erforderlich."),
-  priority: text.default("normal"),
-  status: text.default("pending"),
+  taskType: z.enum(["checkout", "stayover", "deep_clean", "inspection", "turndown", "maintenance"]),
+  priority: z.coerce.number().int().min(0).max(10).default(0),
+  status: z.enum(["pending", "assigned", "in_progress", "completed", "inspected", "skipped"]).default("pending"),
   roomId: z.string().default(""),
   notes: optionalText,
 });
@@ -115,7 +135,19 @@ export const taxProfileSchema = z.object({
   name: text.min(1, "Name ist erforderlich."),
   country: text.min(1, "Land ist erforderlich."),
   type: text.default("percentage"),
-  rates: z.array(z.object({ name: text.min(1), rate: z.coerce.number().min(0) })).default([]),
+  jurisdictionCode: optionalText,
+  active: z.boolean().default(true),
+  effectiveFrom: text.default("2024-01-01"),
+  rates: z.array(z.object({
+    name: text.min(1),
+    code: optionalText,
+    type: text.default("percentage"),
+    rate: z.coerce.number().min(0),
+    appliesToChargeTypes: z.array(text).default(["room"]),
+    exemptions: z.record(z.string(), z.unknown()).default({}),
+    sortOrder: z.coerce.number().int().default(0),
+    effectiveFrom: text.default("2024-01-01"),
+  })).default([]),
 });
 
 export const channelSchema = z.object({
@@ -137,6 +169,7 @@ export const hotelSchema = z.object({
   property: propertySchema,
   roomTypes: z.array(roomTypeSchema).default([]),
   rooms: z.array(roomSchema).default([]),
+  roles: z.array(roleSchema).default([]),
   users: z.array(userSchema).default([]),
   guests: z.array(guestSchema).default([]),
   reservations: z.array(reservationSchema).default([]),
@@ -166,6 +199,7 @@ export const createEmptyHotel = (name = "Neues Hotel", code = "HOTEL"): Hotel =>
     code,
     description: "",
     address: "",
+    address2: "",
     city: "",
     state: "",
     country: "Deutschland",
@@ -173,6 +207,7 @@ export const createEmptyHotel = (name = "Neues Hotel", code = "HOTEL"): Hotel =>
     phone: "",
     email: "",
     website: "",
+    language: "de-DE",
     currency: "EUR",
     timezone: "Europe/Berlin",
     stars: 0,
@@ -183,6 +218,13 @@ export const createEmptyHotel = (name = "Neues Hotel", code = "HOTEL"): Hotel =>
   },
   roomTypes: [],
   rooms: [],
+  roles: [
+    { id: crypto.randomUUID(), name: "admin", description: "" },
+    { id: crypto.randomUUID(), name: "front_desk", description: "" },
+    { id: crypto.randomUUID(), name: "housekeeping", description: "" },
+    { id: crypto.randomUUID(), name: "housekeeping_manager", description: "" },
+    { id: crypto.randomUUID(), name: "night_auditor", description: "" },
+  ],
   users: [],
   guests: [],
   reservations: [],

@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  ArrowLeft, Check, ChevronRight, CircleAlert, Code2, Download, Plus, Save, Sparkles, Trash2,
+  ArrowLeft, Check, ChevronRight, CircleAlert, Code2, Download, Plus, Save, Sparkles, Trash2, X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -38,6 +38,7 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
       { key: "bedType", label: "Bettentyp" }, { key: "bedCount", label: "Bettanzahl", kind: "number" },
       { key: "size", label: "Größe (m²)", kind: "number" }, { key: "accessible", label: "Barrierefrei", kind: "boolean" },
       { key: "amenities", label: "Ausstattung (kommagetrennt)", kind: "list" },
+      { key: "sortOrder", label: "Sortierung", kind: "number" },
     ],
   },
   rooms: {
@@ -46,18 +47,23 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
       { key: "number", label: "Zimmernummer", required: true }, { key: "floor", label: "Etage" },
       { key: "building", label: "Gebäude" },
       { key: "roomTypeId", label: "Zimmertyp", kind: "select", required: true, options: (hotel) => hotel.roomTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })) },
-      { key: "status", label: "Status", kind: "select", options: () => ["available", "occupied", "maintenance", "out_of_service"].map((value) => ({ value, label: value })) },
+      { key: "status", label: "Status", kind: "select", options: () => ["vacant_clean", "vacant_dirty", "clean", "inspected", "guest_ready", "occupied", "out_of_order", "out_of_service"].map((value) => ({ value, label: value })) },
       { key: "accessible", label: "Barrierefrei", kind: "boolean" }, { key: "maintenanceNote", label: "Wartungsnotiz", kind: "textarea" },
+    ],
+  },
+  roles: {
+    title: "Rollen", singular: "Rolle",
+    fields: [
+      { key: "name", label: "Rollenname", required: true },
+      { key: "description", label: "Beschreibung", kind: "textarea" },
     ],
   },
   users: {
     title: "Benutzer", singular: "Benutzer",
     fields: [
       { key: "name", label: "Name", required: true }, { key: "email", label: "E-Mail", kind: "email", required: true },
-      { key: "role", label: "HAIP-Rolle", kind: "select", required: true, options: () => [
-        ["admin", "Administrator"], ["front_desk", "Rezeption"], ["housekeeping", "Housekeeping"],
-        ["housekeeping_manager", "Housekeeping-Leitung"], ["night_auditor", "Night Auditor"],
-      ].map(([value, label]) => ({ value, label })) },
+      { key: "status", label: "Status", kind: "select", options: () => ["active", "inactive"].map((value) => ({ value, label: value })) },
+      { key: "role", label: "HAIP-Rolle", kind: "select", required: true, options: (hotel) => hotel.roles.map((role) => ({ value: role.name, label: role.name })) },
     ],
   },
   guests: {
@@ -66,6 +72,8 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
       { key: "firstName", label: "Vorname", required: true }, { key: "lastName", label: "Nachname", required: true },
       { key: "email", label: "E-Mail", kind: "email" }, { key: "phone", label: "Telefon" },
       { key: "vip", label: "VIP-Status", kind: "boolean" }, { key: "company", label: "Firma" },
+      { key: "vipLevel", label: "VIP-Level", kind: "select", options: () => ["none", "silver", "gold", "platinum", "diamond"].map((value) => ({ value, label: value })) },
+      { key: "dnr", label: "DNR-Status", kind: "boolean" },
       { key: "loyaltyNumber", label: "Loyalty-Nummer" },
     ],
   },
@@ -77,7 +85,7 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
       { key: "roomTypeId", label: "Zimmerkategorie", kind: "select", required: true, options: (hotel) => hotel.roomTypes.map((row) => ({ value: row.id, label: row.name })) },
       { key: "ratePlanId", label: "Rate Plan", kind: "select", required: true, options: (hotel) => hotel.ratePlans.map((row) => ({ value: row.id, label: row.name })) },
       { key: "arrival", label: "Anreise", kind: "date", required: true }, { key: "departure", label: "Abreise", kind: "date", required: true },
-      { key: "status", label: "Status", kind: "select", options: () => ["confirmed", "pending", "checked_in", "checked_out", "cancelled"].map((value) => ({ value, label: value })) },
+      { key: "status", label: "Status", kind: "select", options: () => ["pending", "confirmed", "assigned", "checked_in", "stayover", "due_out", "checked_out", "no_show", "cancelled"].map((value) => ({ value, label: value })) },
       { key: "source", label: "Quelle" }, { key: "amount", label: "Betrag", kind: "number" },
     ],
   },
@@ -85,6 +93,8 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
     title: "Rate Plans", singular: "Rate Plan",
     fields: [
       { key: "name", label: "Name", required: true }, { key: "code", label: "Code", required: true },
+      { key: "roomTypeId", label: "Zimmertyp", kind: "select", required: true, options: (hotel) => hotel.roomTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })) },
+      { key: "type", label: "Typ" },
       { key: "baseRate", label: "Basisrate", kind: "number" }, { key: "currency", label: "Währung" },
       { key: "mealPlan", label: "Meal Plan" }, { key: "policy", label: "Policy", kind: "textarea" },
     ],
@@ -100,9 +110,9 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
   housekeeping: {
     title: "Housekeeping", singular: "Aufgabe",
     fields: [
-      { key: "taskType", label: "Aufgabentyp", required: true },
-      { key: "priority", label: "Priorität", kind: "select", options: () => ["low", "normal", "high", "urgent"].map((value) => ({ value, label: value })) },
-      { key: "status", label: "Status", kind: "select", options: () => ["pending", "in_progress", "completed"].map((value) => ({ value, label: value })) },
+      { key: "priority", label: "Priorität (0-10)", kind: "number" },
+      { key: "taskType", label: "Aufgabentyp", kind: "select", required: true, options: () => ["checkout", "stayover", "deep_clean", "inspection", "turndown", "maintenance"].map((value) => ({ value, label: value })) },
+      { key: "status", label: "Status", kind: "select", options: () => ["pending", "assigned", "in_progress", "completed", "inspected", "skipped"].map((value) => ({ value, label: value })) },
       { key: "roomId", label: "Zimmer", kind: "select", options: (hotel) => [{ value: "", label: "Kein Zimmer zugeordnet" }, ...hotel.rooms.map((row) => ({ value: row.id, label: row.number }))] },
       { key: "notes", label: "Notizen", kind: "textarea" },
     ],
@@ -126,10 +136,12 @@ const collectionInfo: Record<EntityCollection, { title: string; singular: string
 const propertyFields: { key: keyof Property; label: string; kind?: "text" | "email" | "number" | "time" | "textarea" }[] = [
   { key: "name", label: "Hotelname" }, { key: "code", label: "Hotelcode" },
   { key: "description", label: "Beschreibung", kind: "textarea" }, { key: "address", label: "Adresse" },
+  { key: "address2", label: "Adresszusatz" },
   { key: "city", label: "Stadt" }, { key: "state", label: "Bundesland" },
   { key: "country", label: "Land" }, { key: "postalCode", label: "Postleitzahl" },
   { key: "phone", label: "Telefon" }, { key: "email", label: "E-Mail", kind: "email" },
-  { key: "website", label: "Webseite" }, { key: "currency", label: "Währung" },
+  { key: "website", label: "Webseite" }, { key: "language", label: "Sprache" },
+  { key: "currency", label: "Währung" },
   { key: "timezone", label: "Zeitzone" }, { key: "stars", label: "Sterne", kind: "number" },
   { key: "roomCount", label: "Zimmeranzahl", kind: "number" },
   { key: "checkIn", label: "Check-in", kind: "time" }, { key: "checkOut", label: "Check-out", kind: "time" },
@@ -141,6 +153,7 @@ const sectionTitles: Record<string, string> = {
   roomTypes: "Zimmerkategorien",
   rooms: "Zimmer",
   users: "Benutzer",
+  roles: "Rollen",
   guests: "Gäste",
   reservations: "Reservierungen",
   ratePlans: "Rate Plans",
@@ -194,13 +207,22 @@ function EntityEditor({ hotel, collection, onChange }: { hotel: Hotel; collectio
     const defaults: Record<string, unknown> = {
       id: crypto.randomUUID(),
       maxOccupancy: 2, standardOccupancy: 2, bedCount: 1, size: 0,
-      accessible: false, vip: false, active: true, currency: hotel.property.currency,
+      accessible: false, vip: false, dnr: false, active: true, currency: hotel.property.currency,
       amount: 0, baseRate: 0, price: 0, rates: [], amenities: [],
-      priority: "normal", status: collection === "housekeeping" ? "pending" : "available",
+      priority: 0,
+      status: collection === "housekeeping"
+        ? "pending"
+        : collection === "users"
+          ? "active"
+          : collection === "reservations"
+            ? "confirmed"
+            : "vacant_clean",
       roomId: "", notes: "", description: "", policy: "",
-      arrival: "", departure: "",
+      arrival: "", departure: "", sortOrder: 0, type: "standard",
     };
-    if (collection === "users") defaults.role = "front_desk";
+    if (collection === "users") defaults.role = hotel.roles[0]?.name ?? "";
+    if (collection === "ratePlans") defaults.roomTypeId = hotel.roomTypes[0]?.id ?? "";
+    if (collection === "housekeeping") defaults.taskType = "checkout";
     if (collection === "taxProfiles") defaults.type = "percentage";
     if (collection === "channels") defaults.active = true;
     setEditing(defaults);
@@ -342,6 +364,7 @@ export default function HotelEditorPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [referenceErrors, setReferenceErrors] = useState<string[]>([]);
+  const [seedPreview, setSeedPreview] = useState<{ source: string; warnings: string[] } | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -388,11 +411,30 @@ export default function HotelEditorPage() {
     }
   }
 
+  async function previewSeed() {
+    if (!hotel) return;
+    setBusy(true);
+    try {
+      const result = await api.previewSeed(hotel);
+      if (result.errors.length) {
+        setReferenceErrors(result.errors);
+        throw new Error(result.errors.join("\n"));
+      }
+      setReferenceErrors([]);
+      setSeedPreview({ source: result.source, warnings: result.warnings });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Seed-Vorschau konnte nicht erstellt werden.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function generate() {
     if (!hotel) return;
     setBusy(true);
     try {
-      const result = await api.generate(hotel, slug);
+      const result = await api.generate(hotel);
+      setSeedPreview(null);
       await refresh();
       notify(result.backup
         ? `Seed generiert und HAIP aktualisiert. Vorherige Seed in ${result.backup} gesichert.`
@@ -414,8 +456,8 @@ export default function HotelEditorPage() {
       <div className="editor-topline"><Link to="/hotels" className="back-link"><ArrowLeft size={15} />Alle Hotels</Link><span className="breadcrumb-separator">/</span><strong>{hotel.property.name}</strong></div>
       <PageHeader title={hotel.property.name} description={`Hotelcode ${hotel.property.code} · Konfiguration bearbeiten`} actions={
         <>
-          <a className="button button-secondary" href={`/api/export/hotels/${encodeURIComponent(slug)}`}><Download size={16} />JSON exportieren</a>
-          <Button disabled={busy} onClick={() => void generate()}><Sparkles size={16} />{busy ? "Verarbeite…" : "Seed generieren"}</Button>
+          <Button variant="secondary" onClick={() => void api.exportHotel(slug, hotel.property.code)}><Download size={16} />JSON exportieren</Button>
+          <Button disabled={busy} onClick={() => void previewSeed()}><Sparkles size={16} />{busy ? "Prüfe…" : "Seed generieren"}</Button>
         </>
       } />
       <div className="editor-layout">
@@ -438,6 +480,14 @@ export default function HotelEditorPage() {
           <div className="editor-footer"><span>{busy ? "Speichere…" : "Änderungen werden lokal in data/ gespeichert."}</span><Link to="/settings">HAIP-Integration verwalten<ChevronRight size={14} /></Link></div>
         </main>
       </div>
+      {seedPreview && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) setSeedPreview(null); }}>
+        <section className="preview-modal" role="dialog" aria-modal="true" aria-label="Seed-Vorschau">
+          <div className="modal-header"><div><h2>Seed-Vorschau</h2><p>Validiert · noch nicht gespeichert</p></div><Button variant="ghost" aria-label="Schließen" disabled={busy} onClick={() => setSeedPreview(null)}><X size={18} /></Button></div>
+          {seedPreview.warnings.map((warning) => <div className="table-footnote" key={warning}><CircleAlert size={15} />{warning}</div>)}
+          <pre className="source-preview">{seedPreview.source}</pre>
+          <div className="modal-footer"><Button variant="secondary" disabled={busy} onClick={() => setSeedPreview(null)}>Abbrechen</Button><Button disabled={busy} onClick={() => void generate()}><Sparkles size={15} />{busy ? "Speichere…" : "Seed speichern und integrieren"}</Button></div>
+        </section>
+      </div>}
     </>
   );
 }

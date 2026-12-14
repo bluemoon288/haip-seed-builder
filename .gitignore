@@ -1,6 +1,8 @@
 node_modules/
 dist/
 app/dist/
+src-tauri/target/
+src-tauri/gen/
 *.log
 .DS_Store
 data/settings.json
